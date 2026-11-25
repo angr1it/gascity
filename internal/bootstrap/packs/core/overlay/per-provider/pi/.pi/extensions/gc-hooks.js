@@ -16,7 +16,7 @@ const { execFileSync } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const GC_PI_HOOK_VERSION = 9;
+const GC_PI_HOOK_VERSION = 11;
 const PATH_PREFIX =
   `/opt/homebrew/bin:/usr/local/bin:${process.env.HOME}/go/bin:${process.env.HOME}/.local/bin:`;
 let mirrorTempCounter = 0;
@@ -160,14 +160,6 @@ function mirrorTranscript(ctx) {
   }
 }
 
-function appendSystemPrompt(systemPrompt, additions) {
-  const extras = additions.filter(Boolean);
-  if (extras.length === 0) {
-    return systemPrompt;
-  }
-  return [systemPrompt, ...extras].filter(Boolean).join("\n\n");
-}
-
 module.exports = function gascityPiExtension(pi) {
   pi.on("session_start", (_event, ctx) => {
     pendingPrimeContext = run(["prime", "--hook"], ctx.cwd, hookEnv(ctx, "SessionStart"));
@@ -186,10 +178,12 @@ module.exports = function gascityPiExtension(pi) {
     const work = run(["hook", "--inject"], ctx.cwd);
     const nudges = run(["nudge", "drain", "--inject"], ctx.cwd);
     const mail = run(["mail", "check", "--inject"], ctx.cwd);
-    const systemPrompt = appendSystemPrompt(event.systemPrompt, [prime, work, nudges, mail]);
-    if (systemPrompt !== event.systemPrompt) {
-      return { systemPrompt };
-    }
+    const content = [work, nudges, mail].filter(Boolean).join("\n\n");
+    if (!prime && !content) return;
+    const result = {};
+    if (prime) result.systemPrompt = [event.systemPrompt, prime].filter(Boolean).join("\n\n");
+    if (content) result.message = { customType: "gc-context", content, display: false };
+    return result;
   });
 
   pi.on("message_end", (_event, ctx) => {
