@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+"""Linux offline test: run the embedded bd shim against a built gc and a fake Dolt."""
+import fcntl
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+
+
+shim = Path(__file__).resolve().parents[1] / 'examples/bd/assets/scripts/gc-beads-bd.sh'
+gc = Path(sys.argv[1]).resolve(strict=True)
+with tempfile.TemporaryDirectory() as directory:
+    root = Path(directory)
+    state = root / 'city/.gc/runtime/packs/dolt'
+    state.mkdir(parents=True)
+    fake = root / 'dolt'
+    fake.write_text('''#!/usr/bin/env python3
+import os, re, socket, sys
+from pathlib import Path
+if sys.argv[1] != 'sql-server':
+    print('1')
+    sys.exit(0)
+config = Path(sys.argv[sys.argv.index('--config') + 1])
+port = int(re.search(r'^\\s*port:\\s*(\\d+)', config.read_text(), re.M)[1])
+with (config.parent/'starts').open('a') as out:
+    print(os.getpid(), os.getppid(), file=out)
+s = socket.socket(); s.bind(('127.0.0.1', port)); s.listen()
+while True:
+    client, _ = s.accept(); client.close()
+''')
+    fake.chmod(0o755)
+    with socket.socket() as sock:
+        sock.bind(('127.0.0.1', 0))
+        port = sock.getsockname()[1]
+    env = dict(PATH=f'{root}:/usr/bin:/bin', HOME=str(root), GC_BIN=str(gc),
+               GC_CITY_PATH=str(root / 'city'), GC_PACK_STATE_DIR=str(state),
+               GC_DOLT_PORT=str(port), GC_DOLT_CONCURRENT_START_READY_TIMEOUT_MS='1',
+               GC_DOLT_SCOPE_WATCHDOG_INTERVAL_MS='100')
+    def start():
+        return subprocess.run([shim, 'start'], env=env, cwd=root, capture_output=True,
+                              text=True, timeout=50)
+    with (state/'dolt.lock').open('w') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        refused = start()
+        assert refused.returncode and not (state/'starts').exists(), refused
+    journal = root / 'city/.beads/ownership-handoff.json'
+    journal.write_text('{invalid')
+    refused = start()
+    assert refused.returncode and 'managed dolt helper refused startup' in refused.stderr, refused
+    assert not (state/'starts').exists()
+    journal.unlink()
+    started = start()
+    assert started.returncode == 0, started
+    rows = (state/'starts').read_text().splitlines()
+    assert len(rows) == 1, rows
+    pid, ppid = map(int, rows[0].split())
+    argv = Path(f'/proc/{ppid}/cmdline').read_bytes().split(b'\0')
+    assert Path(f'/proc/{ppid}/exe').resolve() == gc and b'watchdog' in argv[1], argv
+    assert int((state/'dolt.pid').read_text()) == pid
+    with (state/'dolt.lock').open() as released:
+        fcntl.flock(released, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    # Removal of the fixture config makes the scope watchdog terminate its own child.
+print('PASS: independent lock refused; one supervised start; lifecycle lock released')

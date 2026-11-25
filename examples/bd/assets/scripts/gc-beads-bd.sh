@@ -2176,7 +2176,7 @@ load_start_managed_from_gc() {
     GC_START_ADDRESS_IN_USE="false"
     [ -n "$gc_bin" ] || return 1
     GC_START_MANAGED_USED="true"
-    output=$("$gc_bin" dolt-state start-managed --city "$GC_CITY_PATH" --host "$DOLT_HOST" --port "$DOLT_PORT" --user "$DOLT_USER" --log-level "$DOLT_LOGLEVEL" --timeout-ms 30000 9>&- </dev/null 2>/dev/null)
+    output=$("$gc_bin" dolt-state start-managed --city "$GC_CITY_PATH" --host "$DOLT_HOST" --port "$DOLT_PORT" --user "$DOLT_USER" --log-level "$DOLT_LOGLEVEL" --timeout-ms 30000 --shim-lock 3>&9 9>&- </dev/null)
     status=$?
     while IFS="$(printf '	')" read -r key value; do
         case "$key" in
@@ -2201,8 +2201,7 @@ load_start_managed_from_gc() {
 $output
 EOF
     if [ "$status" -ne 0 ] && [ "$parsed" != "true" ]; then
-        GC_START_MANAGED_USED="false"
-        return 1
+        die "managed dolt helper refused startup"
     fi
     [ "$status" -eq 0 ]
 }

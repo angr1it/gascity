@@ -9040,6 +9040,7 @@ EOF
           city="$2"
           shift 2
           ;;
+        --shim-lock) shift ;;
         --host|--port|--user|--log-level|--timeout-ms)
           if [ "$1" = "--host" ]; then host="$2"; fi
           if [ "$1" = "--port" ]; then port="$2"; fi

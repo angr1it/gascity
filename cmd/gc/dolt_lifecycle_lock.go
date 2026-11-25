@@ -23,6 +23,41 @@ func openManagedDoltLifecycleLock(cityPath string) (*os.File, managedDoltRuntime
 	return f, layout, nil
 }
 
+// acquireManagedDoltStartLock takes the lock on the same open file description
+// as the calling shim, or on a new descriptor for a direct helper invocation.
+func acquireManagedDoltStartLock(cityPath string, inherited bool) (*os.File, error) {
+	f, layout, err := openManagedDoltLifecycleLock(cityPath)
+	if err != nil {
+		return nil, err
+	}
+	if inherited {
+		want, err := f.Stat()
+		_ = f.Close()
+		if err != nil {
+			return nil, err
+		}
+		syscall.CloseOnExec(3)
+		f = os.NewFile(3, layout.LockFile)
+		if f == nil {
+			return nil, fmt.Errorf("missing shim lock on fd 3")
+		}
+		got, err := f.Stat()
+		if err != nil || !os.SameFile(want, got) {
+			_ = f.Close()
+			return nil, fmt.Errorf("fd 3 does not name the managed dolt lifecycle lock")
+		}
+	}
+	locked, err := tryManagedDoltLifecycleLock(f)
+	if !locked {
+		_ = f.Close()
+		if err == nil {
+			err = fmt.Errorf("managed dolt lifecycle is busy")
+		}
+		return nil, err
+	}
+	return f, nil
+}
+
 func tryManagedDoltLifecycleLock(f *os.File) (bool, error) {
 	if f == nil {
 		return false, fmt.Errorf("nil managed dolt lock file")

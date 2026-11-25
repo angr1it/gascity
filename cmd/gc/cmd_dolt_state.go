@@ -421,6 +421,7 @@ func newDoltStateCmd(stdout, stderr io.Writer) *cobra.Command {
 	_ = stopManaged.MarkFlagRequired("city")
 	cmd.AddCommand(stopManaged)
 
+	var shimLock bool
 	startManaged := &cobra.Command{
 		Use:    "start-managed",
 		Short:  "Start the managed Dolt process for a city",
@@ -431,21 +432,13 @@ func newDoltStateCmd(stdout, stderr io.Writer) *cobra.Command {
 				fmt.Fprintf(stderr, "gc dolt-state start-managed: %v\n", guardErr) //nolint:errcheck
 				return errExit
 			}
-			lock, _, lockErr := openManagedDoltLifecycleLock(cityPath)
+			lock, lockErr := acquireManagedDoltStartLock(cityPath, shimLock)
 			if lockErr != nil {
 				fmt.Fprintf(stderr, "gc dolt-state start-managed: %v\n", lockErr) //nolint:errcheck
 				return errExit
 			}
-			locked, lockErr := tryManagedDoltLifecycleLock(lock)
-			if lockErr != nil || !locked {
-				releaseManagedDoltLifecycleLock(lock)
-				if lockErr == nil {
-					lockErr = fmt.Errorf("managed dolt lifecycle is busy")
-				}
-				fmt.Fprintf(stderr, "gc dolt-state start-managed: %v\n", lockErr) //nolint:errcheck
-				return errExit
-			}
-			defer releaseManagedDoltLifecycleLock(lock)
+			// Closing the inherited descriptor preserves the shell's lock through recovery.
+			defer lock.Close() //nolint:errcheck
 			if guardErr := admitLegacyManagedDoltLifecycle(cityPath); guardErr != nil {
 				fmt.Fprintf(stderr, "gc dolt-state start-managed: %v\n", guardErr) //nolint:errcheck
 				return errExit
@@ -464,6 +457,7 @@ func newDoltStateCmd(stdout, stderr io.Writer) *cobra.Command {
 			return nil
 		},
 	}
+	startManaged.Flags().BoolVar(&shimLock, "shim-lock", false, "use the shim lifecycle lock on fd 3")
 	startManaged.Flags().StringVar(&cityPath, "city", "", "city root")
 	startManaged.Flags().StringVar(&hostText, "host", "", "listener host")
 	startManaged.Flags().StringVar(&portText, "port", "", "managed Dolt port")
