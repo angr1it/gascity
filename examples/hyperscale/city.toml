@@ -48,9 +48,9 @@ tick_debounce = "500ms"
 # different commit fetches that commit from git like any remote import.
 # The builtin-pack-imports doctor check repairs missing entries.
 [imports.core]
-source = "https://github.com/gastownhall/gascity.git//internal/bootstrap/packs/core"
-version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+source = "https://github.com/angr1it/gascity.git//internal/bootstrap/packs/core"
+version = "sha:ee01b528371a0f5d64efe1b5a8a18776e60744e6"
 
 [imports.bd]
-source = "https://github.com/gastownhall/gascity.git//examples/bd"
-version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+source = "https://github.com/angr1it/gascity.git//examples/bd"
+version = "sha:ee01b528371a0f5d64efe1b5a8a18776e60744e6"
