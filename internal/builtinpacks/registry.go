@@ -26,7 +26,7 @@ import (
 
 const (
 	// Repository is the canonical clone URL for bundled pack imports.
-	Repository = "https://github.com/gastownhall/gascity.git"
+	Repository = "https://github.com/angr1it/gascity.git"
 
 	// PublicRepository is the wave-one public pack repository. The gc binary
 	// can serve its bundled public-pack aliases from the embedded pack set
@@ -890,7 +890,7 @@ func normalizeRepository(repo string) string {
 	if strings.HasPrefix(repo, "github.com/") {
 		repo = "https://" + repo
 	}
-	if repo == "https://github.com/gastownhall/gascity" {
+	if repo == "https://github.com/angr1it/gascity" {
 		return Repository
 	}
 	if repo == "https://github.com/gastownhall/gascity-packs" {

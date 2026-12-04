@@ -34,9 +34,9 @@ source = "packs/t3demo"
 # different commit fetches that commit from git like any remote import.
 # The builtin-pack-imports doctor check repairs missing entries.
 [imports.core]
-source = "https://github.com/gastownhall/gascity.git//internal/bootstrap/packs/core"
-version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+source = "https://github.com/angr1it/gascity.git//internal/bootstrap/packs/core"
+version = "sha:bf33f4c68578532cb393ac517eefe489b4a4eac6"
 
 [imports.bd]
-source = "https://github.com/gastownhall/gascity.git//examples/bd"
-version = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+source = "https://github.com/angr1it/gascity.git//examples/bd"
+version = "sha:bf33f4c68578532cb393ac517eefe489b4a4eac6"

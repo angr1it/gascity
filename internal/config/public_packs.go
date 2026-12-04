@@ -48,7 +48,7 @@ const (
 	// trees; bump the pin (and append the old value to
 	// SupersededBundledPackImportVersions) when cutting a release whose
 	// bundled core/bd/dolt content changed.
-	BundledPackImportVersion = "sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae"
+	BundledPackImportVersion = "sha:bf33f4c68578532cb393ac517eefe489b4a4eac6"
 )
 
 // SupersededBundledPackImportVersions lists previous canonical pins for the
@@ -74,6 +74,7 @@ var SupersededBundledPackImportVersions = []string{
 	// The hotfix/1.5.1 pin before the LEGO backports (#8219, #8224, #8230,
 	// #8218, #8215, #8232) changed the bundled core, bd and dolt packs.
 	"sha:505dcdcbce087c7b29c6a6eeb4ca37fe646b5e42",
+	"sha:2e643dc2eb5ff84d9853ecaa6961a87a8e4043ae",
 }
 
 // SupersededPublicGastownPackVersions lists previous canonical pins for the
