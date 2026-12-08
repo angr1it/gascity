@@ -142,6 +142,21 @@ func holdLabelMatchCondsJQ() string {
 	return strings.Join(conds, " or ")
 }
 
+// mailMessageBeadType is the issue_type every mail bead carries
+// (internal/mail/beadmail). Mail is read, never claimed as work (#4419).
+const mailMessageBeadType = "message"
+
+// excludeMailMessagesJQClause returns a jq select(...) clause dropping mail
+// beads, for the jq filters over the ephemeral `bd query` snapshots, which
+// bd's own ready-path message exclusion never reaches. The type is trimmed and
+// case-folded the way the hook's hookClaimCandidateIsMessage compares it, so no
+// tier serves a row the hook is certain to refuse; tostring keeps a non-string
+// type from erroring the filter, which its discarded stderr would read as an
+// empty tier.
+func excludeMailMessagesJQClause() string {
+	return ` | select(((.issue_type // .type // "") | tostring | gsub("^\\s+|\\s+$"; "") | ascii_downcase) != "` + mailMessageBeadType + `")`
+}
+
 // excludeHoldLabelsJQClause returns a jq select(...) clause dropping beads
 // that carry any beadmeta.DispatchHoldLabels value, for jq-based pool-demand
 // filters that have no bd-side --exclude-label flag to lean on. Mirrors the
@@ -288,13 +303,18 @@ func ephemeralStatusSnapshotShell(shellVar, status string) string {
 
 // ephemeralReadyBaseSelectorJQ composes the selector clauses shared by every
 // ephemeral ready-tier filter: the caller's own assignee/routing selector,
-// plus the epic exclusion and optional hold-label exclusion every variant
-// applies alike. Dependency gating is layered on top by each caller, since
-// `bd query --json` exposes only a `dependency_count` scalar — never a
-// `dependencies` array — which is precise enough to prove "definitely no
-// dependencies" but not to resolve whether a nonzero count is still open.
+// plus the epic exclusion, the mail exclusion and optional hold-label exclusion
+// every variant applies alike. Mail is excluded before any tier truncates: a
+// mail bead is ephemeral and assigned to its recipient, so an assigned tier
+// that served it as its only row would exit before the routed tier ran, and the
+// hook refuses it (#4419, #5815). bd's own ready path already omits messages;
+// this jq path is the bd-1.0.4 stand-in for it. Dependency gating is layered
+// on top by each caller, since `bd query --json` exposes only a
+// `dependency_count` scalar — never a `dependencies` array — which is precise
+// enough to prove "definitely no dependencies" but not to resolve whether a
+// nonzero count is still open.
 func ephemeralReadyBaseSelectorJQ(selector string, excludeHoldLabels bool) string {
-	body := selector + ` | select(((.issue_type // .type // "") != "epic"))`
+	body := selector + ` | select(((.issue_type // .type // "") != "epic"))` + excludeMailMessagesJQClause()
 	if excludeHoldLabels {
 		body += excludeHoldLabelsJQClause()
 	}
@@ -511,10 +531,17 @@ func assignedInProgressCandidatesTierCommand(shellVar string, topo QueryTopology
 func assignedInProgressTierCommandWithLimit(shellVar string, topo QueryTopology, limit int) string {
 	fed := topo.FederatedReady
 	reader := bdListInProgressCommand
+	args := ""
 	if fed {
 		reader = gcReadyCommand + ` --status in_progress`
+		// The federated read lists both storage tiers, so it holds the
+		// session's mail wisps, and a --status read applies no infra-type
+		// exclusion. The reader must drop the type before its bound and cut: a
+		// jq filter on its answer would run too late, since a claimed mail
+		// wisp sorts ahead of a newer claim (#5815).
+		args = ` --exclude-type=` + mailMessageBeadType
 	}
-	return `r=$(` + reader + ` --assignee="$` + shellVar + `" --json --limit=` + strconv.Itoa(limit) +
+	return `r=$(` + reader + ` --assignee="$` + shellVar + `"` + args + ` --json --limit=` + strconv.Itoa(limit) +
 		readyReaderStderrSink(fed) + `)` + readyReaderFailurePropagation(fed) + `; `
 }
 
@@ -777,7 +804,7 @@ func legacyControlAssignedReadyWorkQueryScript(topo QueryTopology) string {
 // re-served on every hook tick (ga-qjozkw).
 func ephemeralAssignedInProgressProbeScript(shellVar string, topo QueryTopology) string {
 	_ = topo
-	filter := `[.[] | select((.assignee // "") == $id)` + excludeHoldLabelsJQClause() + `] | .[:1]`
+	filter := `[.[] | select((.assignee // "") == $id)` + excludeHoldLabelsJQClause() + excludeMailMessagesJQClause() + `] | .[:1]`
 	// federated=false: this row comes from `bd query`, which never carries a
 	// resolved blocked_by, so the carried-lookup branch would only ever fall
 	// through to bd show — skip straight to it. checkHold=false: the filter
@@ -793,7 +820,7 @@ func ephemeralAssignedInProgressProbeScript(shellVar string, topo QueryTopology)
 
 func ephemeralAssignedInProgressProbeScriptDeferringGraphAnchor(shellVar string, topo QueryTopology) string {
 	_ = topo
-	baseFilter := `[.[] | select((.assignee // "") == $id)` + excludeHoldLabelsJQClause() + `]`
+	baseFilter := `[.[] | select((.assignee // "") == $id)` + excludeHoldLabelsJQClause() + excludeMailMessagesJQClause() + `]`
 	return ephemeralStatusSnapshotShell("gc_open_ephemeral_in_progress", "in_progress") +
 		`r=$(printf "%s" "$gc_open_ephemeral_in_progress" | jq --arg id "$` + shellVar + `" ` + shellquote.Quote(baseFilter+` | .[:1]`) + ` 2>/dev/null); ` +
 		`if [ -n "$r" ] && [ "$r" != "[]" ]; then ` +
